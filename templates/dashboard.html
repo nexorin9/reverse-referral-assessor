@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>反向转诊评估看板</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft YaHei", sans-serif;
+            background: #f5f7fa;
+            color: #333;
+            line-height: 1.6;
+        }
+        .header {
+            background: linear-gradient(135deg, #1890ff 0%, #096dd9 100%);
+            color: white;
+            padding: 20px 30px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        .header h1 {
+            font-size: 24px;
+            font-weight: 600;
+        }
+        .header p {
+            font-size: 14px;
+            opacity: 0.9;
+            margin-top: 5px;
+        }
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .stats-row {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        .stat-card {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        .stat-card .label {
+            font-size: 13px;
+            color: #666;
+            margin-bottom: 8px;
+        }
+        .stat-card .value {
+            font-size: 28px;
+            font-weight: 600;
+            color: #1890ff;
+        }
+        .stat-card .value.suitable { color: #52c41a; }
+        .stat-card .value.low { color: #1890ff; }
+        .stat-card .value.medium { color: #faad14; }
+        .stat-card .value.high { color: #f5222d; }
+        .charts-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        .chart-card {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        .chart-card h3 {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 15px;
+            color: #333;
+        }
+        .chart-container {
+            position: relative;
+            height: 250px;
+        }
+        .filter-row {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+        .filter-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .filter-group label {
+            font-size: 14px;
+            color: #666;
+        }
+        .filter-group select, .filter-group input {
+            padding: 8px 12px;
+            border: 1px solid #d9d9d9;
+            border-radius: 4px;
+            font-size: 14px;
+            outline: none;
+        }
+        .filter-group select:focus, .filter-group input:focus {
+            border-color: #1890ff;
+            box-shadow: 0 0 0 2px rgba(24,144,255,0.2);
+        }
+        .btn {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 4px;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .btn-primary {
+            background: #1890ff;
+            color: white;
+        }
+        .btn-primary:hover {
+            background: #096dd9;
+        }
+        .btn-default {
+            background: #f5f5f5;
+            color: #333;
+        }
+        .btn-default:hover {
+            background: #e8e8e8;
+        }
+        .table-card {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        .table-card h3 {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 15px;
+            color: #333;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        th, td {
+            padding: 12px 8px;
+            text-align: left;
+            border-bottom: 1px solid #f0f0f0;
+        }
+        th {
+            background: #fafafa;
+            font-weight: 600;
+            font-size: 13px;
+            color: #666;
+        }
+        td {
+            font-size: 14px;
+        }
+        tr:hover {
+            background: #f5f5f5;
+        }
+        .risk-badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+        .risk-badge.suitable { background: #f6ffed; color: #52c41a; border: 1px solid #b7eb8f; }
+        .risk-badge.low { background: #e6f7ff; color: #1890ff; border: 1px solid #91d5ff; }
+        .risk-badge.medium { background: #fffbe6; color: #faad14; border: 1px solid #ffe58f; }
+        .risk-badge.high { background: #fff1f0; color: #f5222d; border: 1px solid #ffccc7; }
+        .expand-btn {
+            background: none;
+            border: none;
+            color: #1890ff;
+            cursor: pointer;
+            font-size: 14px;
+            padding: 4px 8px;
+        }
+        .expand-btn:hover {
+            text-decoration: underline;
+        }
+        .detail-row {
+            display: none;
+            background: #fafafa;
+        }
+        .detail-row td {
+            padding: 15px 20px;
+        }
+        .detail-content {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 15px;
+        }
+        .detail-item {
+            background: white;
+            padding: 12px;
+            border-radius: 6px;
+            border: 1px solid #e8e8e8;
+        }
+        .detail-item .detail-label {
+            font-size: 12px;
+            color: #999;
+            margin-bottom: 4px;
+        }
+        .detail-item .detail-value {
+            font-size: 14px;
+            color: #333;
+        }
+        .score-bar {
+            height: 8px;
+            background: #f0f0f0;
+            border-radius: 4px;
+            overflow: hidden;
+            margin-top: 6px;
+        }
+        .score-bar-fill {
+            height: 100%;
+            border-radius: 4px;
+            transition: width 0.3s;
+        }
+        .pagination {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 8px;
+            margin-top: 20px;
+        }
+        .pagination button {
+            padding: 6px 12px;
+            border: 1px solid #d9d9d9;
+            background: white;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .pagination button:hover:not(:disabled) {
+            border-color: #1890ff;
+            color: #1890ff;
+        }
+        .pagination button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        .pagination span {
+            font-size: 14px;
+            color: #666;
+        }
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #999;
+        }
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #999;
+        }
+        .empty-state p {
+            margin-top: 10px;
+            font-size: 14px;
+        }
+        .tab-row {
+            display: flex;
+            gap: 0;
+            margin-bottom: 20px;
+            border-bottom: 1px solid #e8e8e8;
+        }
+        .tab-btn {
+            padding: 12px 24px;
+            background: none;
+            border: none;
+            font-size: 14px;
+            color: #666;
+            cursor: pointer;
+            border-bottom: 2px solid transparent;
+            margin-bottom: -1px;
+        }
+        .tab-btn:hover {
+            color: #1890ff;
+        }
+        .tab-btn.active {
+            color: #1890ff;
+            border-bottom-color: #1890ff;
+            font-weight: 500;
+        }
+        .tab-content {
+            display: none;
+        }
+        .tab-content.active {
+            display: block;
+        }
+        .suggestion-text {
+            background: #f6ffed;
+            border: 1px solid #b7eb8f;
+            border-radius: 6px;
+            padding: 12px;
+            margin-top: 10px;
+            font-size: 14px;
+            color: #52c41a;
+        }
+        .suggestion-text.warning {
+            background: #fffbe6;
+            border-color: #ffe58f;
+            color: #faad14;
+        }
+        .suggestion-text.danger {
+            background: #fff1f0;
+            border-color: #ffccc7;
+            color: #f5222d;
+        }
+        @media (max-width: 768px) {
+            .charts-row {
+                grid-template-columns: 1fr;
+            }
+            .table-card {
+                overflow-x: auto;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>反向转诊可行性评估看板</h1>
+        <p>实时监测转诊评估数据，支持风险分级与趋势分析</p>
+    </div>
+
+    <div class="container">
+        <div class="stats-row" id="statsRow">
+            <div class="stat-card">
+                <div class="label">总评估数</div>
+                <div class="value" id="totalCount">-</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">适合下转</div>
+                <div class="value suitable" id="suitableCount">-</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">低风险</div>
+                <div class="value low" id="lowCount">-</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">中风险</div>
+                <div class="value medium" id="mediumCount">-</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">高风险</div>
+                <div class="value high" id="highCount">-</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">平均评分</div>
+                <div class="value" id="avgScore">-</div>
+            </div>
+        </div>
+
+        <div class="charts-row">
+            <div class="chart-card">
+                <h3>风险分级分布</h3>
+                <div class="chart-container">
+                    <canvas id="pieChart"></canvas>
+                </div>
+            </div>
+            <div class="chart-card">
+                <h3>各维度平均得分</h3>
+                <div class="chart-container">
+                    <canvas id="barChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="tab-row">
+            <button class="tab-btn active" data-tab="list">评估记录</button>
+            <button class="tab-btn" data-tab="trend">趋势分析</button>
+            <button class="tab-btn" data-tab="institution">机构对比</button>
+        </div>
+
+        <div id="listTab" class="tab-content active">
+            <div class="filter-row">
+                <div class="filter-group">
+                    <label>风险等级:</label>
+                    <select id="riskFilter">
+                        <option value="">全部</option>
+                        <option value="suitable">适合下转</option>
+                        <option value="low">低风险</option>
+                        <option value="medium">中风险</option>
+                        <option value="high">高风险</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>从:</label>
+                    <input type="date" id="fromDate">
+                </div>
+                <div class="filter-group">
+                    <label>到:</label>
+                    <input type="date" id="toDate">
+                </div>
+                <button class="btn btn-primary" onclick="loadData()">查询</button>
+                <button class="btn btn-default" onclick="resetFilters()">重置</button>
+            </div>
+
+            <div class="table-card">
+                <h3>评估记录列表</h3>
+                <div id="tableContent">
+                    <div class="loading">加载中...</div>
+                </div>
+                <div class="pagination" id="pagination"></div>
+            </div>
+        </div>
+
+        <div id="trendTab" class="tab-content">
+            <div class="filter-row">
+                <div class="filter-group">
+                    <label>时间范围:</label>
+                    <select id="trendTimeRange">
+                        <option value="7">近7天</option>
+                        <option value="30">近30天</option>
+                        <option value="90">近90天</option>
+                        <option value="all">全部</option>
+                    </select>
+                </div>
+                <button class="btn btn-primary" onclick="loadTrendChart()">查询</button>
+            </div>
+            <div class="charts-row">
+                <div class="chart-card">
+                    <h3>评分趋势</h3>
+                    <div class="chart-container">
+                        <canvas id="trendChart"></canvas>
+                    </div>
+                </div>
+                <div class="chart-card">
+                    <h3>各分级占比（按月）</h3>
+                    <div class="chart-container">
+                        <canvas id="riskDistChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="institutionTab" class="tab-content">
+            <div class="table-card">
+                <h3>机构能力对比</h3>
+                <div id="institutionContent">
+                    <div class="loading">加载中...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:5000/api';
+        let currentPage = 1;
+        let totalPages = 1;
+        let pieChart = null;
+        let barChart = null;
+        let trendChart = null;
+        let riskDistChart = null;
+
+        // Tab switching
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+                document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+                btn.classList.add('active');
+                document.getElementById(btn.dataset.tab + 'Tab').classList.add('active');
+
+                if (btn.dataset.tab === 'trend') {
+                    loadTrendChart();
+                } else if (btn.dataset.tab === 'institution') {
+                    loadInstitutionData();
+                }
+            });
+        });
+
+        // Load summary statistics
+        async function loadSummary() {
+            try {
+                const res = await fetch(`${API_BASE}/summary`);
+                const data = await res.json();
+
+                document.getElementById('totalCount').textContent = data.total_assessments || 0;
+                document.getElementById('suitableCount').textContent = data.risk_distribution?.suitable || 0;
+                document.getElementById('lowCount').textContent = data.risk_distribution?.low || 0;
+                document.getElementById('mediumCount').textContent = data.risk_distribution?.medium || 0;
+                document.getElementById('highCount').textContent = data.risk_distribution?.high || 0;
+                document.getElementById('avgScore').textContent = (data.average_score || 0).toFixed(1);
+
+                renderPieChart(data.risk_distribution || { suitable: 0, low: 0, medium: 0, high: 0 });
+            } catch (e) {
+                console.error('Failed to load summary:', e);
+                document.getElementById('totalCount').textContent = '0';
+            }
+        }
+
+        // Render pie chart
+        function renderPieChart(distribution) {
+            const ctx = document.getElementById('pieChart').getContext('2d');
+
+            if (pieChart) pieChart.destroy();
+
+            pieChart = new Chart(ctx, {
+                type: 'pie',
+                data: {
+                    labels: ['适合下转', '低风险', '中风险', '高风险'],
+                    datasets: [{
+                        data: [
+                            distribution.suitable || 0,
+                            distribution.low || 0,
+                            distribution.medium || 0,
+                            distribution.high || 0
+                        ],
+                        backgroundColor: ['#52c41a', '#1890ff', '#faad14', '#f5222d']
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'right',
+                            labels: { font: { size: 12 } }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Load assessment data
+        async function loadData() {
+            const riskLevel = document.getElementById('riskFilter').value;
+            const fromDate = document.getElementById('fromDate').value;
+            const toDate = document.getElementById('toDate').value;
+
+            let url = `${API_BASE}/assessments?page=${currentPage}&limit=10`;
+            if (riskLevel) url += `&risk_level=${riskLevel}`;
+            if (fromDate) url += `&from_date=${fromDate}`;
+            if (toDate) url += `&to_date=${toDate}`;
+
+            try {
+                const res = await fetch(url);
+                const data = await res.json();
+
+                totalPages = data.pagination?.total_pages || 1;
+                renderTable(data.data || []);
+                renderPagination();
+                renderBarChart(data.data || []);
+
+                // Load average dimension scores
+                if (data.data && data.data.length > 0) {
+                    const dimSums = { patient_needs: 0, institution_capacity: 0, risk_factors: 0, distance: 0, patient_willingness: 0 };
+                    data.data.forEach(r => {
+                        Object.keys(dimSums).forEach(k => {
+                            dimSums[k] += r.dimension_scores?.[k] || 0;
+                        });
+                    });
+                    const dimAvgs = {};
+                    Object.keys(dimSums).forEach(k => {
+                        dimAvgs[k] = dimSums[k] / data.data.length;
+                    });
+                    renderBarChartOverall(dimAvgs);
+                }
+            } catch (e) {
+                console.error('Failed to load data:', e);
+                document.getElementById('tableContent').innerHTML = '<div class="empty-state"><p>数据加载失败，请检查服务器是否运行</p></div>';
+            }
+        }
+
+        // Render bar chart with current page data
+        function renderBarChart(records) {
+            if (records.length === 0) return;
+
+            const dimNames = {
+                patient_needs: '护理需求',
+                institution_capacity: '机构能力',
+                risk_factors: '风险系数',
+                distance: '距离因素',
+                patient_willingness: '患方意愿'
+            };
+
+            const dimSums = { patient_needs: 0, institution_capacity: 0, risk_factors: 0, distance: 0, patient_willingness: 0 };
+            records.forEach(r => {
+                Object.keys(dimSums).forEach(k => {
+                    dimSums[k] += r.dimension_scores?.[k] || 0;
+                });
+            });
+            const dimAvgs = {};
+            Object.keys(dimSums).forEach(k => {
+                dimAvgs[k] = dimSums[k] / records.length;
+            });
+
+            renderBarChartOverall(dimAvgs);
+        }
+
+        function renderBarChartOverall(dimAvgs) {
+            const ctx = document.getElementById('barChart').getContext('2d');
+
+            if (barChart) barChart.destroy();
+
+            barChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['护理需求', '机构能力', '风险系数', '距离因素', '患方意愿'],
+                    datasets: [{
+                        label: '平均得分',
+                        data: [
+                            dimAvgs.patient_needs || 0,
+                            dimAvgs.institution_capacity || 0,
+                            dimAvgs.risk_factors || 0,
+                            dimAvgs.distance || 0,
+                            dimAvgs.patient_willingness || 0
+                        ],
+                        backgroundColor: '#1890ff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: { beginAtZero: true, max: 5 }
+                    },
+                    plugins: {
+                        legend: { display: false }
+                    }
+                }
+            });
+        }
+
+        // Render table
+        function renderTable(records) {
+            if (records.length === 0) {
+                document.getElementById('tableContent').innerHTML = '<div class="empty-state"><p>暂无评估记录</p></div>';
+                return;
+            }
+
+            const dimNames = {
+                patient_needs: '护理需求',
+                institution_capacity: '机构能力',
+                risk_factors: '风险系数',
+                distance: '距离因素',
+                patient_willingness: '患方意愿'
+            };
+
+            let html = `
+                <table>
+                    <thead>
+                        <tr>
+                            <th>案例ID</th>
+                            <th>总分</th>
+                            <th>风险等级</th>
+                            <th>评估时间</th>
+                            <th>详情</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+            `;
+
+            records.forEach((r, idx) => {
+                const riskClass = r.risk_level || 'medium';
+                const riskText = { suitable: '适合下转', low: '低风险', medium: '中风险', high: '高风险' }[riskClass] || r.risk_level;
+
+                html += `
+                    <tr onclick="toggleDetail(${idx})" style="cursor:pointer">
+                        <td>${r.case_id || '-'}</td>
+                        <td><strong>${(r.total_score || 0).toFixed(1)}</strong></td>
+                        <td><span class="risk-badge ${riskClass}">${riskText}</span></td>
+                        <td>${r.created_at ? r.created_at.substring(0, 16) : '-'}</td>
+                        <td><button class="expand-btn" id="btn-${idx}">展开</button></td>
+                    </tr>
+                    <tr class="detail-row" id="detail-${idx}">
+                        <td colspan="5">
+                            <div class="detail-content">
+                                <div class="detail-item">
+                                    <div class="detail-label">案例ID</div>
+                                    <div class="detail-value">${r.case_id || '-'}</div>
+                                </div>
+                                <div class="detail-item">
+                                    <div class="detail-label">总分</div>
+                                    <div class="detail-value">${(r.total_score || 0).toFixed(1)} / 25</div>
+                                    <div class="score-bar">
+                                        <div class="score-bar-fill" style="width:${((r.total_score || 0) / 25 * 100)}%; background: ${getScoreColor(r.risk_level)}"></div>
+                                    </div>
+                                </div>
+                                <div class="detail-item">
+                                    <div class="detail-label">建议下转</div>
+                                    <div class="detail-value">${r.can_referral ? '是' : '否'}</div>
+                                </div>
+                                <div class="detail-item">
+                                    <div class="detail-label">评估时间</div>
+                                    <div class="detail-value">${r.created_at || '-'}</div>
+                                </div>
+                            </div>
+                            <div class="detail-content" style="margin-top:15px">
+                                ${Object.entries(r.dimension_scores || {}).map(([k, v]) => `
+                                    <div class="detail-item">
+                                        <div class="detail-label">${dimNames[k] || k}</div>
+                                        <div class="detail-value">${(v || 0).toFixed(1)} / 5</div>
+                                        <div class="score-bar">
+                                            <div class="score-bar-fill" style="width:${((v || 0) / 5 * 100)}%; background: #1890ff"></div>
+                                        </div>
+                                    </div>
+                                `).join('')}
+                            </div>
+                            ${r.suggestion ? `
+                                <div class="suggestion-text ${r.risk_level === 'high' ? 'danger' : r.risk_level === 'medium' ? 'warning' : ''}">
+                                    建议：${r.suggestion}
+                                </div>
+                            ` : ''}
+                        </td>
+                    </tr>
+                `;
+            });
+
+            html += '</tbody></table>';
+            document.getElementById('tableContent').innerHTML = html;
+        }
+
+        function getScoreColor(riskLevel) {
+            const colors = { suitable: '#52c41a', low: '#1890ff', medium: '#faad14', high: '#f5222d' };
+            return colors[riskLevel] || '#1890ff';
+        }
+
+        function toggleDetail(idx) {
+            const row = document.getElementById(`detail-${idx}`);
+            const btn = document.getElementById(`btn-${idx}`);
+            if (row.style.display === 'table-row') {
+                row.style.display = 'none';
+                btn.textContent = '展开';
+            } else {
+                row.style.display = 'table-row';
+                btn.textContent = '收起';
+            }
+        }
+
+        // Render pagination
+        function renderPagination() {
+            const container = document.getElementById('pagination');
+            if (totalPages <= 1) {
+                container.innerHTML = '';
+                return;
+            }
+
+            let html = `
+                <button ${currentPage <= 1 ? 'disabled' : ''} onclick="goToPage(${currentPage - 1})">上一页</button>
+                <span>第 ${currentPage} / ${totalPages} 页</span>
+                <button ${currentPage >= totalPages ? 'disabled' : ''} onclick="goToPage(${currentPage + 1})">下一页</button>
+            `;
+            container.innerHTML = html;
+        }
+
+        function goToPage(page) {
+            currentPage = page;
+            loadData();
+        }
+
+        function resetFilters() {
+            document.getElementById('riskFilter').value = '';
+            document.getElementById('fromDate').value = '';
+            document.getElementById('toDate').value = '';
+            currentPage = 1;
+            loadData();
+        }
+
+        // Trend chart
+        async function loadTrendChart() {
+            try {
+                const timeRange = document.getElementById('trendTimeRange').value;
+
+                // Calculate date range
+                let fromDate = null;
+                const today = new Date();
+                if (timeRange !== 'all') {
+                    const days = parseInt(timeRange);
+                    const from = new Date(today);
+                    from.setDate(from.getDate() - days);
+                    fromDate = from.toISOString().split('T')[0];
+                }
+
+                // Build URL with date filters
+                let url = `${API_BASE}/summary`;
+                if (fromDate) url += `?from_date=${fromDate}`;
+
+                const res = await fetch(url);
+                const data = await res.json();
+
+                // Render line chart (score trend)
+                const ctx = document.getElementById('trendChart').getContext('2d');
+                if (trendChart) trendChart.destroy();
+
+                const trend = data.trend || [];
+                trendChart = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: trend.map(t => t.date ? t.date.substring(5) : ''),
+                        datasets: [{
+                            label: '平均评分',
+                            data: trend.map(t => t.avg_score || 0),
+                            borderColor: '#1890ff',
+                            tension: 0.3,
+                            fill: false
+                        }, {
+                            label: '评估数量',
+                            data: trend.map(t => t.count || 0),
+                            borderColor: '#52c41a',
+                            tension: 0.3,
+                            fill: false,
+                            yAxisID: 'y1'
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            y: { beginAtZero: true, max: 25, title: { display: true, text: '平均评分' } },
+                            y1: { beginAtZero: true, position: 'right', title: { display: true, text: '评估数量' } }
+                        }
+                    }
+                });
+
+                // Fetch all assessment records for this period to compute risk distribution by month
+                await renderRiskDistChart(fromDate);
+            } catch (e) {
+                console.error('Failed to load trend:', e);
+            }
+        }
+
+        // Render risk distribution stacked bar chart by month
+        async function renderRiskDistChart(fromDate) {
+            try {
+                // Fetch all records for the period (large limit to get all)
+                let url = `${API_BASE}/assessments?limit=1000`;
+                if (fromDate) url += `&from_date=${fromDate}`;
+
+                const res = await fetch(url);
+                const data = await res.json();
+                const records = data.data || [];
+
+                if (records.length === 0) {
+                    const ctx = document.getElementById('riskDistChart').getContext('2d');
+                    if (riskDistChart) riskDistChart.destroy();
+                    riskDistChart = new Chart(ctx, {
+                        type: 'bar',
+                        data: { labels: [], datasets: [] },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            plugins: { legend: { display: false } }
+                        }
+                    });
+                    return;
+                }
+
+                // Group by month and risk level
+                const monthlyData = {};
+                records.forEach(r => {
+                    const createdAt = r.created_at;
+                    if (!createdAt) return;
+                    const month = createdAt.substring(0, 7); // YYYY-MM
+                    if (!monthlyData[month]) {
+                        monthlyData[month] = { suitable: 0, low: 0, medium: 0, high: 0, total: 0 };
+                    }
+                    const level = r.risk_level || 'medium';
+                    if (monthlyData[month][level] !== undefined) {
+                        monthlyData[month][level]++;
+                    }
+                    monthlyData[month].total++;
+                });
+
+                const months = Object.keys(monthlyData).sort();
+                const riskLevels = ['suitable', 'low', 'medium', 'high'];
+                const riskColors = ['#52c41a', '#1890ff', '#faad14', '#f5222d'];
+                const riskLabels = ['适合下转', '低风险', '中风险', '高风险'];
+
+                const datasets = riskLevels.map((level, i) => ({
+                    label: riskLabels[i],
+                    data: months.map(m => monthlyData[m][level]),
+                    backgroundColor: riskColors[i]
+                }));
+
+                const ctx = document.getElementById('riskDistChart').getContext('2d');
+                if (riskDistChart) riskDistChart.destroy();
+
+                riskDistChart = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: months.map(m => m.substring(5)),
+                        datasets: datasets
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            x: { stacked: true },
+                            y: { stacked: true, beginAtZero: true, title: { display: true, text: '评估数量' } }
+                        },
+                        plugins: {
+                            legend: { position: 'bottom', labels: { font: { size: 11 } } }
+                        }
+                    }
+                });
+            } catch (e) {
+                console.error('Failed to load risk dist chart:', e);
+            }
+        }
+
+        // Institution comparison
+        async function loadInstitutionData() {
+            try {
+                const res = await fetch(`${API_BASE}/assessments?limit=100`);
+                const data = await res.json();
+
+                const records = data.data || [];
+
+                // Group by institution
+                const instMap = {};
+                records.forEach(r => {
+                    if (r.institution_data) {
+                        const name = r.institution_data.name || r.institution_data.institution_id || '未知机构';
+                        if (!instMap[name]) {
+                            instMap[name] = { count: 0, totalScore: 0, scores: [] };
+                        }
+                        instMap[name].count++;
+                        instMap[name].totalScore += r.total_score || 0;
+                        instMap[name].scores.push(r.dimension_scores);
+                    }
+                });
+
+                // Calculate averages
+                const instStats = Object.entries(instMap).map(([name, stats]) => ({
+                    name,
+                    avgScore: stats.totalScore / stats.count,
+                    count: stats.count,
+                    avgDims: {
+                        institution_capacity: stats.scores.reduce((s, sc) => s + (sc?.institution_capacity || 0), 0) / stats.count
+                    }
+                })).sort((a, b) => b.avgScore - a.avgScore);
+
+                if (instStats.length === 0) {
+                    document.getElementById('institutionContent').innerHTML = '<div class="empty-state"><p>暂无机构数据</p></div>';
+                    return;
+                }
+
+                let html = `
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>机构名称</th>
+                                <th>评估数量</th>
+                                <th>平均总分</th>
+                                <th>平均机构能力得分</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                `;
+
+                instStats.forEach(inst => {
+                    html += `
+                        <tr>
+                            <td>${inst.name}</td>
+                            <td>${inst.count}</td>
+                            <td><strong>${inst.avgScore.toFixed(1)}</strong></td>
+                            <td>${inst.avgDims.institution_capacity.toFixed(1)}</td>
+                        </tr>
+                    `;
+                });
+
+                html += '</tbody></table>';
+                document.getElementById('institutionContent').innerHTML = html;
+
+            } catch (e) {
+                console.error('Failed to load institution data:', e);
+                document.getElementById('institutionContent').innerHTML = '<div class="empty-state"><p>数据加载失败</p></div>';
+            }
+        }
+
+        // Initialize
+        loadSummary();
+        loadData();
+    </script>
+</body>
+</html>

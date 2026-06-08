@@ -1,0 +1,37 @@
+# 反向转诊可行性评估配置
+# 评估维度权重配置（权重之和=1）
+
+weights:
+  patient_needs: 0.25 # 患者护理需求权重
+  institution_capacity: 0.25 # 机构能力权重
+  risk_factors: 0.20         # 风险系数权重
+  distance: 0.15             # 距离因素权重
+  patient_willingness: 0.15  # 患方意愿权重
+
+# 评分阈值配置
+thresholds:
+  suitable: 15 # >=15 适合下转
+  cautious: 10   # 10-14 谨慎下转
+  # <10 暂不适合
+
+# 维度内部权重（各维度内部分项权重）
+patient_weights:
+  nursing_level: 0.30       # 护理等级
+  adl_score: 0.25           # ADL评分
+  complications: 0.20 # 并发症数
+  stability: 0.25           # 病情稳定度
+
+institution_weights:
+  bed_availability: 0.30    # 空床率
+  equipment: 0.25            # 设备能力
+  nurse_ratio: 0.20 # 护理配比
+  department_coverage: 0.25  # 科室覆盖
+
+risk_weights:
+  urgency: 0.50             # 病情紧急度
+  readmission_history: 0.50 # 既往返诊记录
+
+distance_weights:
+  travel_time: 0.40         # 转诊耗时
+  patient_willingness: 0.30  # 患方意愿（交通便利性）
+  distance_overall: 0.30     # 总距离因素
